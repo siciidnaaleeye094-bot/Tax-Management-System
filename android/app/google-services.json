@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "374923399801",
+    "project_id": "tax-management-system-58db2",
+    "storage_bucket": "tax-management-system-58db2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:374923399801:android:533b8270ee7d06ffed3aa8",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfs_XAwTxJe7itFqyxJhbIEsKpBwyteis"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

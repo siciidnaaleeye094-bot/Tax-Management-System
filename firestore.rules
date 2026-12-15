@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function self(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function taxRecordPath(recordId) {
+      return /databases/$(database)/documents/taxRecords/$(recordId);
+    }
+
+    function paymentPath(paymentId) {
+      return /databases/$(database)/documents/payments/$(paymentId);
+    }
+
+    function isOwner() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == 'owner';
+    }
+
+    function validUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'createdAt'])
+        && data.uid == uid
+        && data.fullName is string
+        && data.email is string
+        && data.role in ['user', 'owner']
+        && data.createdAt is timestamp;
+    }
+
+    function validTaxRecord(data) {
+      return data.keys().hasAll([
+          'userId', 'title', 'description', 'amount', 'amountPaid',
+          'balance', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'description', 'amount', 'amountPaid',
+          'balance', 'status', 'createdAt', 'dueDate', 'lastPaymentId'
+        ])
+        && data.userId is string
+        && exists(userPath(data.userId))
+        && data.title is string
+        && data.description is string
+        && data.amount is number
+        && data.amount > 0
+        && data.amountPaid is number
+        && data.amountPaid >= 0
+        && data.amountPaid <= data.amount
+        && data.balance is number
+        && data.balance == data.amount - data.amountPaid
+        && data.balance >= 0
+        && data.balance <= data.amount
+        && data.status in ['Paid', 'Partially paid', 'Unpaid']
+        && (
+          (data.amountPaid == 0 && data.status == 'Unpaid')
+          || (data.balance == 0 && data.status == 'Paid')
+          || (data.amountPaid > 0 && data.balance > 0
+            && data.status == 'Partially paid')
+        )
+        && data.createdAt is timestamp
+        && (!('dueDate' in data) || data.dueDate is timestamp)
+        && (!('lastPaymentId' in data) || data.lastPaymentId is string);
+    }
+
+    function validLinkedPaymentForTaxUpdate(recordId) {
+      let paymentId = request.resource.data.get('lastPaymentId', '');
+      return paymentId is string
+        && paymentId.size() > 0
+        && !exists(paymentPath(paymentId))
+        && existsAfter(paymentPath(paymentId))
+        && getAfter(paymentPath(paymentId)).data.taxRecordId == recordId
+        && getAfter(paymentPath(paymentId)).data.userId
+          == request.resource.data.userId
+        && getAfter(paymentPath(paymentId)).data.createdAt == request.time
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.amountPaid
+          == resource.data.amountPaid + getAfter(paymentPath(paymentId)).data.amount;
+    }
+
+    function validPayment(data, paymentId) {
+      return data.keys().hasAll([
+          'userId', 'taxRecordId', 'amount', 'paymentMethod',
+          'referenceNumber', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'taxRecordId', 'amount', 'paymentMethod',
+          'referenceNumber', 'createdAt'
+        ])
+        && data.userId is string
+        && exists(userPath(data.userId))
+        && data.taxRecordId is string
+        && exists(taxRecordPath(data.taxRecordId))
+        && existsAfter(taxRecordPath(data.taxRecordId))
+        && data.amount is number
+        && data.amount > 0
+        && data.paymentMethod is string
+        && data.referenceNumber is string
+        && data.createdAt == request.time
+        && get(taxRecordPath(data.taxRecordId)).data.amount
+          == getAfter(taxRecordPath(data.taxRecordId)).data.amount
+        && getAfter(taxRecordPath(data.taxRecordId)).data.userId == data.userId
+        && getAfter(taxRecordPath(data.taxRecordId)).data.lastPaymentId == paymentId
+        && getAfter(taxRecordPath(data.taxRecordId)).data.amountPaid
+          == get(taxRecordPath(data.taxRecordId)).data.amountPaid + data.amount
+        && validTaxRecord(getAfter(taxRecordPath(data.taxRecordId)).data);
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner() || self(uid);
+      allow list: if isOwner();
+      allow create: if validUserProfile(request.resource.data, uid)
+        && request.resource.data.role == 'user'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && (self(uid) || isOwner());
+      allow update: if (
+          isOwner()
+          && validUserProfile(request.resource.data, uid)
+          && request.resource.data.role == resource.data.role
+        )
+        || (
+          self(uid)
+          && validUserProfile(request.resource.data, uid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['fullName', 'email'])
+        );
+      allow delete: if isOwner();
+    }
+
+    match /taxRecords/{recordId} {
+      allow get, list: if isOwner()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isOwner()
+        && validTaxRecord(request.resource.data)
+        && request.resource.data.amountPaid == 0
+        && request.resource.data.balance == request.resource.data.amount
+        && request.resource.data.status == 'Unpaid'
+        && !('lastPaymentId' in request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner()
+        && validTaxRecord(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (
+            request.resource.data.amountPaid == resource.data.amountPaid
+            && request.resource.data.get('lastPaymentId', '')
+              == resource.data.get('lastPaymentId', '')
+          )
+          || validLinkedPaymentForTaxUpdate(recordId)
+        );
+      allow delete: if isOwner()
+        && (
+          !('lastPaymentId' in resource.data)
+          || !existsAfter(paymentPath(resource.data.lastPaymentId))
+        );
+    }
+
+    match /payments/{paymentId} {
+      allow get, list: if isOwner()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isOwner()
+        && validPayment(request.resource.data, paymentId);
+      allow update: if false;
+      allow delete: if isOwner()
+        && !existsAfter(taxRecordPath(resource.data.taxRecordId));
+    }
+  }
+}
