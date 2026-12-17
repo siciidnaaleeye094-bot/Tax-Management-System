@@ -52,11 +52,18 @@ class MunicipalTaxApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seedGreen = Color(0xFF176B45);
+    const seedGreen = Color(0xFF145B46);
+    const teal = Color(0xFF3B8E7A);
+    const amber = Color(0xFFE0A143);
+    const canvas = Color(0xFFF3F7F5);
+    const ink = Color(0xFF17362D);
+    const outline = Color(0xFFDCE7E1);
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedGreen,
       primary: seedGreen,
-      surface: const Color(0xFFF7F9F7),
+      secondary: teal,
+      tertiary: amber,
+      surface: canvas,
     );
 
     return MaterialApp(
@@ -67,42 +74,118 @@ class MunicipalTaxApp extends StatelessWidget {
         colorScheme: colorScheme,
         scaffoldBackgroundColor: colorScheme.surface,
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF7F9F7),
-          foregroundColor: Color(0xFF18352A),
+          backgroundColor: canvas,
+          foregroundColor: ink,
           centerTitle: false,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleTextStyle: TextStyle(
+            color: ink,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE5DE)),
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: outline),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE5DE)),
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: outline),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: seedGreen, width: 1.5),
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: seedGreen, width: 1.8),
+          ),
+          errorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFB54747)),
+          ),
+          focusedErrorBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFB54747), width: 1.8),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 17,
           ),
         ),
         cardTheme: CardThemeData(
           color: Colors.white,
-          elevation: 0,
+          elevation: 1,
+          shadowColor: const Color(0x14173D31),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0xFFE7ECE8)),
+            borderRadius: BorderRadius.circular(22),
+            side: const BorderSide(color: Color(0xFFE8EFEB)),
           ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
+            minimumSize: const Size.fromHeight(54),
             backgroundColor: seedGreen,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
             ),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            backgroundColor: seedGreen,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            foregroundColor: seedGreen,
+            side: const BorderSide(color: Color(0xFFBFD5CA)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          height: 74,
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFDDEFE7),
+          elevation: 8,
+          labelTextStyle: WidgetStatePropertyAll(
+            TextStyle(
+              color: ink.withValues(alpha: 0.78),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: seedGreen,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),

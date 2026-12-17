@@ -133,17 +133,64 @@ class _UserHomePage extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              'Welcome, ${user.fullName}',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF18352A),
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF104B3B), Color(0xFF1E8062)],
+                ),
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1F104B3B),
+                    blurRadius: 18,
+                    offset: Offset(0, 8),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Here is a summary of your municipal tax account.',
-              style: TextStyle(color: Color(0xFF64756B)),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Welcome, ${user.fullName}',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Here is a summary of your municipal tax account.',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.8),
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: Colors.white,
+                      size: 27,
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 20),
             _SummaryCard(
@@ -487,40 +534,88 @@ class _OwnerOverviewPage extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              'Municipal revenue overview',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF104B3B), Color(0xFF1E8062)],
+                ),
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Municipal revenue overview',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'A live snapshot of your municipal tax register.',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Icon(
+                    Icons.insights_rounded,
+                    color: Color(0xFFD8F0E4),
+                    size: 34,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
-            _StatCard(
-              label: 'Total registered users',
-              value: '${overview.totalUsers}',
-              icon: Icons.people_alt_outlined,
-              color: const Color(0xFF176B45),
+            const SizedBox(height: 16),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 1.16,
+              children: [
+                _StatCard(
+                  label: 'Registered users',
+                  value: '${overview.totalUsers}',
+                  icon: Icons.people_alt_outlined,
+                  color: const Color(0xFF176B55),
+                ),
+                _StatCard(
+                  label: 'Total tax',
+                  value: _money(overview.totalTaxAmount),
+                  icon: Icons.receipt_long_outlined,
+                  color: const Color(0xFF427A9B),
+                ),
+                _StatCard(
+                  label: 'Revenue collected',
+                  value: _money(overview.totalRevenue),
+                  icon: Icons.trending_up_rounded,
+                  color: const Color(0xFF34845D),
+                ),
+                _StatCard(
+                  label: 'Outstanding balance',
+                  value: _money(overview.totalUnpaid),
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: const Color(0xFFC17A28),
+                ),
+              ],
             ),
-            _StatCard(
-              label: 'Total tax',
-              value: _money(overview.totalTaxAmount),
-              icon: Icons.receipt_long_outlined,
-              color: const Color(0xFF4474A8),
-            ),
-            _StatCard(
-              label: 'Revenue collected',
-              value: _money(overview.totalRevenue),
-              icon: Icons.trending_up,
-              color: const Color(0xFF34845D),
-            ),
-            _StatCard(
-              label: 'Unpaid taxes',
-              value: _money(overview.totalUnpaid),
-              icon: Icons.account_balance_wallet_outlined,
-              color: const Color(0xFFC17A28),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
+            const SizedBox(height: 18),
+            FilledButton.icon(
               onPressed: onOpenRecords,
-              icon: const Icon(Icons.receipt_long_outlined),
+              icon: const Icon(Icons.receipt_long_rounded),
               label: const Text('Manage tax records'),
             ),
             const SizedBox(height: 12),
@@ -1205,36 +1300,58 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: color,
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.account_balance_wallet_outlined,
-              color: Colors.white,
-              size: 28,
+        padding: EdgeInsets.zero,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                color,
+                Color.lerp(color, const Color(0xFF103D32), 0.25)!,
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 4),
-                  Text(
-                    _money(amount),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+          ),
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(17),
+                ),
+                child: Icon(icon, color: Colors.white, size: 26),
               ),
-            ),
-            Icon(icon, color: Colors.white70, size: 26),
-          ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _money(amount),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1300,17 +1417,46 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.12),
-          child: Icon(icon, color: color),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: color, size: 21),
+            ),
+            const Spacer(),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFF64756B),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
         ),
-        title: Text(
-          value,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(label),
       ),
     );
   }

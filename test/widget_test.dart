@@ -41,6 +41,8 @@ void main() {
     await tester.enterText(fields.at(1), 'alex@example.com');
     await tester.enterText(fields.at(2), 'secure123');
     await tester.enterText(fields.at(3), 'secure123');
+    await tester.ensureVisible(find.text('Register'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Register'));
     await tester.pumpAndSettle();
 
