@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_application_2/main.dart';
 import 'package:flutter_application_2/models.dart';
+import 'package:flutter_application_2/screens/dashboard_screens.dart';
 import 'package:flutter_application_2/services/app_services.dart';
 
 void main() {
@@ -59,6 +60,33 @@ void main() {
 
     expect(find.text('Welcome, Alex Example'), findsOneWidget);
     expect(find.text('My municipal account'), findsOneWidget);
+  });
+
+  testWidgets('owner overview fits the available height on a wide screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1.5;
+    tester.view.physicalSize = const Size(1463, 768);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboard(
+          authService: _FakeAuthService(),
+          municipalService: _FakeMunicipalService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Outstanding balance'), findsOneWidget);
+    expect(find.text('Manage tax records'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.text('Manage tax records')).dy,
+      lessThan(768 / 1.5 - 74),
+    );
+    expect(tester.takeException(), isNull);
   });
 }
 

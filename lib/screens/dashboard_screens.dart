@@ -532,10 +532,10 @@ class _OwnerOverviewPage extends StatelessWidget {
         if (!snapshot.hasData) return const _LoadingPanel();
         final overview = snapshot.data!;
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
@@ -577,49 +577,57 @@ class _OwnerOverviewPage extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.16,
-              children: [
-                _StatCard(
-                  label: 'Registered users',
-                  value: '${overview.totalUsers}',
-                  icon: Icons.people_alt_outlined,
-                  color: const Color(0xFF176B55),
-                ),
-                _StatCard(
-                  label: 'Total tax',
-                  value: _money(overview.totalTaxAmount),
-                  icon: Icons.receipt_long_outlined,
-                  color: const Color(0xFF427A9B),
-                ),
-                _StatCard(
-                  label: 'Revenue collected',
-                  value: _money(overview.totalRevenue),
-                  icon: Icons.trending_up_rounded,
-                  color: const Color(0xFF34845D),
-                ),
-                _StatCard(
-                  label: 'Outstanding balance',
-                  value: _money(overview.totalUnpaid),
-                  icon: Icons.account_balance_wallet_outlined,
-                  color: const Color(0xFFC17A28),
-                ),
-              ],
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 760 ? 4 : 2;
+                final aspectRatio = constraints.maxWidth >= 760
+                    ? 1.8
+                    : constraints.maxWidth < 360
+                    ? 1.0
+                    : 1.16;
+                return GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: aspectRatio,
+                  children: [
+                    _StatCard(
+                      label: 'Registered users',
+                      value: '${overview.totalUsers}',
+                      icon: Icons.people_alt_outlined,
+                      color: const Color(0xFF176B55),
+                    ),
+                    _StatCard(
+                      label: 'Total tax',
+                      value: _money(overview.totalTaxAmount),
+                      icon: Icons.receipt_long_outlined,
+                      color: const Color(0xFF427A9B),
+                    ),
+                    _StatCard(
+                      label: 'Revenue collected',
+                      value: _money(overview.totalRevenue),
+                      icon: Icons.trending_up_rounded,
+                      color: const Color(0xFF34845D),
+                    ),
+                    _StatCard(
+                      label: 'Outstanding balance',
+                      value: _money(overview.totalUnpaid),
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: const Color(0xFFC17A28),
+                    ),
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: onOpenRecords,
               icon: const Icon(Icons.receipt_long_rounded),
               label: const Text('Manage tax records'),
             ),
-            const SizedBox(height: 12),
-            const _MunicipalAccountNote(),
           ],
         );
       },
@@ -1416,22 +1424,22 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontal = constraints.maxWidth >= 200;
+        final iconBadge = Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: color, size: 21),
+        );
+        final details = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(icon, color: color, size: 21),
-            ),
-            const Spacer(),
             Text(
               label,
               maxLines: 2,
@@ -1456,8 +1464,25 @@ class _StatCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
+        );
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: horizontal
+                ? Row(
+                    children: [
+                      iconBadge,
+                      const SizedBox(width: 10),
+                      Expanded(child: details),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [iconBadge, const Spacer(), details],
+                  ),
+          ),
+        );
+      },
     );
   }
 }
