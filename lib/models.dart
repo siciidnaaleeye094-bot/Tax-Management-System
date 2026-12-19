@@ -81,6 +81,8 @@ class PaymentRecord {
   final DateTime paidAt;
   final String paymentMethod;
   final String referenceNumber;
+
+  String get transactionId => id;
 }
 
 class OwnerOverview {
@@ -112,7 +114,7 @@ class TaxRecordDetails {
 
   String get paymentStatus {
     if (balance == 0) return 'Paid';
-    if (amountPaid > 0) return 'Partially paid';
+    if (amountPaid > 0) return 'Partially Paid';
     return 'Unpaid';
   }
 }

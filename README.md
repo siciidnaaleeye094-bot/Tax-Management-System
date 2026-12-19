@@ -26,7 +26,14 @@ Collections:
 - `taxRecords`: `userId`, `title`, `description`, `amount`, `amountPaid`,
   `balance`, `status`, `createdAt`, and optional `dueDate` for the existing UI
 - `payments`: `userId`, `taxRecordId`, `amount`, `paymentMethod`,
-  `referenceNumber`, `createdAt`
+  `referenceNumber`, `transactionId`, `createdAt`
 
-The payment form collects only an amount, so the existing screen records
-`paymentMethod: "Manual"` and an empty reference number.
+User payments are simulated for demonstration only. The confirmation screen
+does not contact a payment provider or transfer money. A completed simulation
+stores its transaction ID and server payment date in the existing `payments`
+collection, then updates the linked tax record atomically. Owner-entered
+payments continue to use `paymentMethod: "Manual"`.
+
+Publish the updated `firestore.rules` to the configured Firebase project to
+allow a signed-in user to create a payment only for their own assigned tax
+record. Tax assignment and tax amount changes remain owner-only.

@@ -22,6 +22,21 @@ void main() {
     expect(auth.currentUser, isNull);
   });
 
+  test('tax status distinguishes partial payment from unpaid balance', () {
+    final details = _taxDetails(
+      'user-1',
+      amount: 25,
+    ).record.copyWith(amountPaid: 12.5);
+    expect(
+      TaxRecordDetails(
+        record: details,
+        user: null,
+        amountPaid: 12.5,
+      ).paymentStatus,
+      'Partially Paid',
+    );
+  });
+
   testWidgets('registration returns to login and does not open a dashboard', (
     tester,
   ) async {
@@ -88,6 +103,79 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('simulated payment validates amount and records the payment', (
+    tester,
+  ) async {
+    final auth = _FakeAuthService();
+    final user = await auth.register(
+      fullName: 'Alex Example',
+      email: 'alex@example.com',
+      password: 'secure123',
+    );
+    final service = _FakeMunicipalService()
+      ..taxRecords = [_taxDetails(user.id, amount: 25)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UserDashboard(
+          user: user,
+          authService: auth,
+          municipalService: service,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pay now'), findsOneWidget);
+    await tester.tap(find.text('Pay now'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Waafi'));
+    await tester.enterText(find.byType(TextFormField), '0');
+    await tester.tap(find.text('Pay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter an amount greater than zero.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '-1');
+    await tester.tap(find.text('Pay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter an amount greater than zero.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '25.01');
+    await tester.tap(find.text('Pay'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Amount exceeds the outstanding balance.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextFormField), '12.50');
+    await tester.tap(find.text('Pay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review your payment'), findsOneWidget);
+    await tester.tap(find.text('Confirm simulated payment'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Simulated payment successful'), findsOneWidget);
+    expect(service.recordedPaymentAmount, 12.5);
+    expect(service.recordedPaymentMethod, 'Waafi');
+    expect(service.taxRecords.single.amountPaid, 12.5);
+    expect(service.paymentRecords.single.transactionId, 'demo-transaction');
+    expect(find.text('Transaction ID'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+TaxRecordDetails _taxDetails(String userId, {required double amount}) {
+  final record = TaxRecord(
+    id: 'tax-1',
+    userId: userId,
+    propertyAddress: 'Main Street',
+    amount: amount,
+  );
+  return TaxRecordDetails(record: record, user: null, amountPaid: 0);
 }
 
 class _FakeAuthService implements AuthService {
@@ -155,6 +243,11 @@ class _FakeAuthService implements AuthService {
 }
 
 class _FakeMunicipalService implements MunicipalDataService {
+  List<TaxRecordDetails> taxRecords = [];
+  List<PaymentRecord> paymentRecords = [];
+  double? recordedPaymentAmount;
+  String? recordedPaymentMethod;
+
   @override
   Future<OwnerOverview> getOwnerOverview(int totalUsers) async => OwnerOverview(
     totalUsers: totalUsers,
@@ -164,17 +257,33 @@ class _FakeMunicipalService implements MunicipalDataService {
   );
 
   @override
-  Future<List<TaxRecordDetails>> getAllTaxRecords() async => [];
+  Stream<OwnerOverview> watchOwnerOverview() async* {
+    yield await getOwnerOverview(0);
+  }
+
+  @override
+  Future<List<TaxRecordDetails>> getAllTaxRecords() async => taxRecords;
+
+  @override
+  Stream<List<TaxRecordDetails>> watchAllTaxRecords() async* {
+    yield taxRecords;
+  }
 
   @override
   Future<List<TaxRecordDetails>> getTaxRecordsForUser(String userId) async =>
-      [];
+      taxRecords.where((item) => item.record.userId == userId).toList();
 
   @override
-  Future<List<PaymentRecord>> getAllPayments() async => [];
+  Future<List<PaymentRecord>> getAllPayments() async => paymentRecords;
 
   @override
-  Future<List<PaymentRecord>> getPaymentsForUser(String userId) async => [];
+  Stream<List<PaymentRecord>> watchAllPayments() async* {
+    yield paymentRecords;
+  }
+
+  @override
+  Future<List<PaymentRecord>> getPaymentsForUser(String userId) async =>
+      paymentRecords.where((item) => item.userId == userId).toList();
 
   @override
   Future<void> saveTaxRecord(TaxRecord record) async {}
@@ -183,8 +292,39 @@ class _FakeMunicipalService implements MunicipalDataService {
   Future<void> deleteTaxRecord(String recordId) async {}
 
   @override
-  Future<void> recordPayment({
+  Future<String> recordPayment({
     required TaxRecordDetails taxRecord,
     required double amount,
-  }) async {}
+    String paymentMethod = 'Manual',
+  }) async {
+    recordedPaymentAmount = amount;
+    recordedPaymentMethod = paymentMethod;
+    const transactionId = 'demo-transaction';
+    final index = taxRecords.indexWhere(
+      (record) => record.record.id == taxRecord.record.id,
+    );
+    if (index >= 0) {
+      final nextPaid = taxRecords[index].amountPaid + amount;
+      final updatedRecord = taxRecords[index].record.copyWith(
+        amountPaid: nextPaid,
+      );
+      taxRecords[index] = TaxRecordDetails(
+        record: updatedRecord,
+        user: taxRecords[index].user,
+        amountPaid: nextPaid,
+      );
+    }
+    paymentRecords.add(
+      PaymentRecord(
+        id: transactionId,
+        taxRecordId: taxRecord.record.id,
+        userId: taxRecord.record.userId,
+        amount: amount,
+        paymentMethod: paymentMethod,
+        referenceNumber: transactionId,
+        paidAt: DateTime.now(),
+      ),
+    );
+    return transactionId;
+  }
 }

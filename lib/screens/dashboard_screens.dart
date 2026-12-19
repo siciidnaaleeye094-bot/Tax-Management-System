@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/app_services.dart';
 import 'auth_screens.dart';
+import 'payment_screen.dart';
 
 class UserDashboard extends StatefulWidget {
   const UserDashboard({
@@ -23,6 +24,19 @@ class UserDashboard extends StatefulWidget {
 class _UserDashboardState extends State<UserDashboard> {
   int _selectedIndex = 0;
   int _refreshKey = 0;
+
+  Future<void> _openPayment(List<TaxRecordDetails> records) async {
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => SimulatedPaymentScreen(
+          user: widget.user,
+          records: records,
+          municipalService: widget.municipalService,
+        ),
+      ),
+    );
+    if (paid == true && mounted) setState(() => _refreshKey++);
+  }
 
   Future<void> _logout() async {
     await widget.authService.signOut();
@@ -46,6 +60,7 @@ class _UserDashboardState extends State<UserDashboard> {
         user: widget.user,
         municipalService: widget.municipalService,
         onOpenTaxRecords: () => setState(() => _selectedIndex = 1),
+        onPayNow: _openPayment,
       ),
       _UserTaxPage(
         key: ValueKey('tax-$_refreshKey'),
@@ -103,12 +118,14 @@ class _UserHomePage extends StatelessWidget {
     required this.user,
     required this.municipalService,
     required this.onOpenTaxRecords,
+    required this.onPayNow,
     super.key,
   });
 
   final UserProfile user;
   final MunicipalDataService municipalService;
   final VoidCallback onOpenTaxRecords;
+  final ValueChanged<List<TaxRecordDetails>> onPayNow;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +238,14 @@ class _UserHomePage extends StatelessWidget {
                 ),
               ],
             ),
+            if (balance > 0) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => onPayNow(records),
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Pay now'),
+              ),
+            ],
             const SizedBox(height: 20),
             _SectionHeader(
               title: 'My tax records',
@@ -422,7 +447,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final pages = [
       _OwnerOverviewPage(
         key: ValueKey('overview-$_refreshKey'),
-        authService: widget.authService,
         municipalService: widget.municipalService,
         onOpenRecords: () => setState(() => _selectedIndex = 2),
       ),
@@ -508,25 +532,18 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
 class _OwnerOverviewPage extends StatelessWidget {
   const _OwnerOverviewPage({
-    required this.authService,
     required this.municipalService,
     required this.onOpenRecords,
     super.key,
   });
 
-  final AuthService authService;
   final MunicipalDataService municipalService;
   final VoidCallback onOpenRecords;
 
-  Future<OwnerOverview> _loadOverview() async {
-    final users = await authService.getAllUsers();
-    return municipalService.getOwnerOverview(users.length);
-  }
-
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<OwnerOverview>(
-      future: _loadOverview(),
+    return StreamBuilder<OwnerOverview>(
+      stream: municipalService.watchOwnerOverview(),
       builder: (context, snapshot) {
         if (snapshot.hasError) return _ErrorPanel(message: '${snapshot.error}');
         if (!snapshot.hasData) return const _LoadingPanel();
@@ -779,8 +796,8 @@ class _OwnerTaxRecordsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<TaxRecordDetails>>(
-      future: municipalService.getAllTaxRecords(),
+    return StreamBuilder<List<TaxRecordDetails>>(
+      stream: municipalService.watchAllTaxRecords(),
       builder: (context, snapshot) {
         if (snapshot.hasError) return _ErrorPanel(message: '${snapshot.error}');
         if (!snapshot.hasData) return const _LoadingPanel();
@@ -844,28 +861,29 @@ class _OwnerPaymentsPage extends StatelessWidget {
   final AuthService authService;
   final MunicipalDataService municipalService;
 
-  Future<List<_PaymentDisplay>> _loadPayments() async {
-    final payments = await municipalService.getAllPayments();
-    final users = await authService.getAllUsers();
-    final records = await municipalService.getAllTaxRecords();
-    final usersById = {for (final user in users) user.id: user};
-    final recordsById = {
-      for (final item in records) item.record.id: item.record.propertyAddress,
-    };
-    return [
-      for (final payment in payments)
-        _PaymentDisplay(
-          payment: payment,
-          user: usersById[payment.userId],
-          propertyAddress: recordsById[payment.taxRecordId] ?? 'Tax record',
-        ),
-    ];
-  }
+  Stream<List<_PaymentDisplay>> _watchPayments() =>
+      municipalService.watchAllPayments().asyncMap((payments) async {
+        final users = await authService.getAllUsers();
+        final records = await municipalService.getAllTaxRecords();
+        final usersById = {for (final user in users) user.id: user};
+        final recordsById = {
+          for (final item in records)
+            item.record.id: item.record.propertyAddress,
+        };
+        return [
+          for (final payment in payments)
+            _PaymentDisplay(
+              payment: payment,
+              user: usersById[payment.userId],
+              propertyAddress: recordsById[payment.taxRecordId] ?? 'Tax record',
+            ),
+        ];
+      });
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<_PaymentDisplay>>(
-      future: _loadPayments(),
+    return StreamBuilder<List<_PaymentDisplay>>(
+      stream: _watchPayments(),
       builder: (context, snapshot) {
         if (snapshot.hasError) return _ErrorPanel(message: '${snapshot.error}');
         if (!snapshot.hasData) return const _LoadingPanel();
@@ -894,7 +912,10 @@ class _OwnerPaymentsPage extends StatelessWidget {
                   title: Text(_money(entry.payment.amount)),
                   subtitle: Text(
                     '${entry.user?.fullName ?? entry.user?.email ?? 'User'} • '
-                    '${entry.propertyAddress}\n${_date(entry.payment.paidAt)}',
+                    '${entry.propertyAddress}\n'
+                    '${entry.payment.paymentMethod} • '
+                    '${_date(entry.payment.paidAt)}\n'
+                    'Transaction ${entry.payment.transactionId}',
                   ),
                   isThreeLine: true,
                 ),
@@ -1198,7 +1219,7 @@ class _TaxRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final statusColor = switch (details.paymentStatus) {
       'Paid' => const Color(0xFF2E7D52),
-      'Partially paid' => const Color(0xFFB36A1F),
+      'Partially Paid' => const Color(0xFFB36A1F),
       _ => const Color(0xFFB24A43),
     };
     return Card(
@@ -1274,7 +1295,11 @@ class _PaymentCard extends StatelessWidget {
           child: const Icon(Icons.check),
         ),
         title: Text(_money(payment.amount)),
-        subtitle: Text('Payment received • ${_date(payment.paidAt)}'),
+        subtitle: Text(
+          '${payment.paymentMethod} • ${_date(payment.paidAt)}\n'
+          'Transaction ${payment.transactionId}',
+        ),
+        isThreeLine: true,
       ),
     );
   }

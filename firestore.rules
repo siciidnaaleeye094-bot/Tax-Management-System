@@ -59,12 +59,12 @@ service cloud.firestore {
         && data.balance == data.amount - data.amountPaid
         && data.balance >= 0
         && data.balance <= data.amount
-        && data.status in ['Paid', 'Partially paid', 'Unpaid']
+        && data.status in ['Paid', 'Partially Paid', 'Partially paid', 'Unpaid']
         && (
           (data.amountPaid == 0 && data.status == 'Unpaid')
           || (data.balance == 0 && data.status == 'Paid')
           || (data.amountPaid > 0 && data.balance > 0
-            && data.status == 'Partially paid')
+            && data.status in ['Partially Paid', 'Partially paid'])
         )
         && data.createdAt is timestamp
         && (!('dueDate' in data) || data.dueDate is timestamp)
@@ -90,11 +90,11 @@ service cloud.firestore {
     function validPayment(data, paymentId) {
       return data.keys().hasAll([
           'userId', 'taxRecordId', 'amount', 'paymentMethod',
-          'referenceNumber', 'createdAt'
+          'referenceNumber', 'transactionId', 'createdAt'
         ])
         && data.keys().hasOnly([
           'userId', 'taxRecordId', 'amount', 'paymentMethod',
-          'referenceNumber', 'createdAt'
+          'referenceNumber', 'transactionId', 'createdAt'
         ])
         && data.userId is string
         && exists(userPath(data.userId))
@@ -103,8 +103,12 @@ service cloud.firestore {
         && existsAfter(taxRecordPath(data.taxRecordId))
         && data.amount is number
         && data.amount > 0
-        && data.paymentMethod is string
+        && data.paymentMethod in [
+          'Manual', 'Sahal', 'Hormuud (EVC Plus)', 'Telesom (ZAAD)',
+          'Mastercard', 'Waafi'
+        ]
         && data.referenceNumber is string
+        && data.transactionId == paymentId
         && data.createdAt == request.time
         && get(taxRecordPath(data.taxRecordId)).data.amount
           == getAfter(taxRecordPath(data.taxRecordId)).data.amount
@@ -150,7 +154,8 @@ service cloud.firestore {
         && request.resource.data.status == 'Unpaid'
         && !('lastPaymentId' in request.resource.data)
         && request.resource.data.createdAt == request.time;
-      allow update: if isOwner()
+      allow update: if (
+        isOwner()
         && validTaxRecord(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
         && (
@@ -160,7 +165,14 @@ service cloud.firestore {
               == resource.data.get('lastPaymentId', '')
           )
           || validLinkedPaymentForTaxUpdate(recordId)
-        );
+        )
+      ) || (
+        signedIn()
+        && resource.data.userId == request.auth.uid
+        && validTaxRecord(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validLinkedPaymentForTaxUpdate(recordId)
+      );
       allow delete: if isOwner()
         && (
           !('lastPaymentId' in resource.data)
@@ -171,7 +183,8 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow get, list: if isOwner()
         || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isOwner()
+      allow create: if (isOwner()
+        || (signedIn() && request.resource.data.userId == request.auth.uid))
         && validPayment(request.resource.data, paymentId);
       allow update: if false;
       allow delete: if isOwner()

@@ -29,15 +29,19 @@ abstract interface class AuthService {
 
 abstract interface class MunicipalDataService {
   Future<OwnerOverview> getOwnerOverview(int totalUsers);
+  Stream<OwnerOverview> watchOwnerOverview();
   Future<List<TaxRecordDetails>> getAllTaxRecords();
+  Stream<List<TaxRecordDetails>> watchAllTaxRecords();
   Future<List<TaxRecordDetails>> getTaxRecordsForUser(String userId);
   Future<List<PaymentRecord>> getAllPayments();
+  Stream<List<PaymentRecord>> watchAllPayments();
   Future<List<PaymentRecord>> getPaymentsForUser(String userId);
   Future<void> saveTaxRecord(TaxRecord record);
   Future<void> deleteTaxRecord(String recordId);
-  Future<void> recordPayment({
+  Future<String> recordPayment({
     required TaxRecordDetails taxRecord,
     required double amount,
+    String paymentMethod = 'Manual',
   });
 }
 
@@ -273,6 +277,15 @@ class FirebaseMunicipalService implements MunicipalDataService {
   }
 
   @override
+  Stream<OwnerOverview> watchOwnerOverview() async* {
+    await _requireOwner();
+    yield* _taxRecords.snapshots().asyncMap((_) async {
+      final users = await authService.getAllUsers();
+      return getOwnerOverview(users.length);
+    });
+  }
+
+  @override
   Future<List<TaxRecordDetails>> getAllTaxRecords() async {
     await _requireOwner();
     final snapshots = await _taxRecords.get();
@@ -286,6 +299,12 @@ class FirebaseMunicipalService implements MunicipalDataService {
           ),
         )
         .toList(growable: false);
+  }
+
+  @override
+  Stream<List<TaxRecordDetails>> watchAllTaxRecords() async* {
+    await _requireOwner();
+    yield* _taxRecords.snapshots().asyncMap((_) => getAllTaxRecords());
   }
 
   @override
@@ -305,6 +324,12 @@ class FirebaseMunicipalService implements MunicipalDataService {
     await _requireOwner();
     final snapshots = await _payments.get();
     return _sortPayments(snapshots.docs.map(_paymentFromDocument).toList());
+  }
+
+  @override
+  Stream<List<PaymentRecord>> watchAllPayments() async* {
+    await _requireOwner();
+    yield* _payments.snapshots().asyncMap((_) => getAllPayments());
   }
 
   @override
@@ -388,15 +413,37 @@ class FirebaseMunicipalService implements MunicipalDataService {
   }
 
   @override
-  Future<void> recordPayment({
+  Future<String> recordPayment({
     required TaxRecordDetails taxRecord,
     required double amount,
+    String paymentMethod = 'Manual',
   }) async {
-    await _requireOwner();
-    if (amount <= 0) {
+    final uid = authService.currentUserId;
+    if (uid == null) {
+      throw const AppServiceException('Sign in to make a payment.');
+    }
+    final profile = await authService.getUserById(uid);
+    if (profile == null ||
+        (profile.role != UserRole.owner && uid != taxRecord.record.userId)) {
+      throw const AppServiceException(
+        'You can only pay tax records assigned to your account.',
+      );
+    }
+    if (!amount.isFinite || amount <= 0) {
       throw const AppServiceException(
         'Payment amount must be greater than zero.',
       );
+    }
+    const paymentMethods = {
+      'Manual',
+      'Sahal',
+      'Hormuud (EVC Plus)',
+      'Telesom (ZAAD)',
+      'Mastercard',
+      'Waafi',
+    };
+    if (!paymentMethods.contains(paymentMethod)) {
+      throw const AppServiceException('Select a supported payment method.');
     }
     final taxReference = _taxRecords.doc(taxRecord.record.id);
     final paymentReference = _payments.doc();
@@ -406,15 +453,22 @@ class FirebaseMunicipalService implements MunicipalDataService {
         throw const AppServiceException('The tax record no longer exists.');
       }
       final data = snapshot.data()!;
+      if (profile.role != UserRole.owner && data['userId'] != uid) {
+        throw const AppServiceException(
+          'You can only pay tax records assigned to your account.',
+        );
+      }
       final taxAmount = _requiredDouble(data, 'amount');
       final amountPaid = _requiredDouble(data, 'amountPaid');
       final balance = (taxAmount - amountPaid).clamp(0, double.infinity);
-      if (amount > balance) {
+      final overage = amount - balance;
+      if (overage > 0.000001) {
         throw const AppServiceException(
           'Payment exceeds the remaining tax balance.',
         );
       }
-      final nextPaid = amountPaid + amount;
+      final paymentAmount = overage >= 0 ? balance : amount;
+      final nextPaid = amountPaid + paymentAmount;
       final nextBalance = taxAmount - nextPaid;
       transaction.update(taxReference, {
         'amountPaid': nextPaid,
@@ -425,12 +479,14 @@ class FirebaseMunicipalService implements MunicipalDataService {
       transaction.set(paymentReference, {
         'userId': data['userId'],
         'taxRecordId': taxReference.id,
-        'amount': amount,
-        'paymentMethod': 'Manual',
-        'referenceNumber': '',
+        'amount': paymentAmount,
+        'paymentMethod': paymentMethod,
+        'referenceNumber': paymentReference.id,
+        'transactionId': paymentReference.id,
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
+    return paymentReference.id;
   }
 
   TaxRecordDetails _taxDetailsFromDocument(
@@ -474,7 +530,7 @@ class FirebaseMunicipalService implements MunicipalDataService {
     final userId = data['userId'];
     final taxRecordId = data['taxRecordId'];
     final paymentMethod = data['paymentMethod'];
-    final referenceNumber = data['referenceNumber'];
+    final referenceNumber = data['referenceNumber'] ?? '';
     final createdAt = _optionalDate(data['createdAt']);
     if (userId is! String ||
         taxRecordId is! String ||
@@ -543,7 +599,7 @@ DateTime? _optionalDate(Object? value) {
 
 String _paymentStatus(double total, double paid) {
   if (paid >= total) return 'Paid';
-  if (paid > 0) return 'Partially paid';
+  if (paid > 0) return 'Partially Paid';
   return 'Unpaid';
 }
 
